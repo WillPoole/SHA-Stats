@@ -44,13 +44,13 @@ function render() {
   keepScroll = false;
   if (FOCUS_TAB != null) { view.querySelector('[role="tablist"] [role="tab"].on')?.focus(); FOCUS_TAB = null; }
 }
+document.querySelector(".skip")?.addEventListener("click", e => { e.preventDefault(); view.focus(); });
 if (!NO_DATA) {
   D.players.forEach(p => { p._n = fold(p.n); byKey.set(p.k, p); });
   (D.teamHist?.alumni || []).forEach(a => { if (!byKey.has(a.k)) ALUMNI.set(a.k, a); });
   if (!document.title.startsWith(D.title)) document.title += " · " + D.title;
   const snap = document.getElementById("foot-snap");
 
-  document.getElementById("navmenu-league")?.insertAdjacentHTML("beforeend", leagueNames().map(l => `<a href="${leagueRoute(l)}">${esc(l)}</a>`).join(""));
   if (snap) snap.textContent = `· ${D.title} · ${D.players.length.toLocaleString()} players · snapshot ${fmtDate(D.dates.at(-1))}`;
   if (!D.gms) document.querySelectorAll('.top nav a[data-nav="gms"]').forEach(a => a.remove());
   if (!D.snapRead) document.querySelectorAll('.top nav a[data-nav="snapshots"]').forEach(a => a.remove());

@@ -1215,3 +1215,13 @@ table.neg td.want { background: color-mix(in srgb, var(--s2) 14%, transparent); 
 .tac-bars { display: inline-flex; gap: 8px; font-size: 12px; }
 .tac-bars small { color: var(--muted); margin-right: 2px; }
 .tac-table th[scope="row"], .tac-table thead tr:last-child th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; }
+
+/* clarity pass: skip link, league tab strip, other-clubs heading, wrapping table text */
+.skip { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 10px 14px; border-radius: 6px; background: var(--surface); color: var(--ink); font-weight: 600; }
+.skip:focus { top: 8px; }
+#view:focus { outline: none; }
+section.band nav.lgtabs[aria-label="Leagues"] { margin-bottom: 16px; border-bottom: 1px solid var(--grid);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); padding-right: 32px; }
+h2.other-clubs { margin: 32px 0 4px; }
+table.rank td.wraptext { white-space: normal; min-width: 280px; }
+.ovchart .panel + .panel { margin-top: 28px; }

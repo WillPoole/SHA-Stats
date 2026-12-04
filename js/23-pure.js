@@ -201,11 +201,62 @@ function pureHome() {
   </div>`;
 }
 
+/* Latest regular-season line from the player's History tab (any league), for players with no line in the selected season/league. */
+function pureLastLine(p) {
+  const C = D.careerCols || [], ix = k => C.indexOf(k), at = (r, k) => r[ix(k)];
+  const rows = (p.car || []).filter(r => at(r, "type") === "R" && (at(r, "gp") || 0) > 0);
+  if (!rows.length) return null;
+  const season = rows.map(r => at(r, "season")).sort().at(-1);
+  const r = rows.filter(r => at(r, "season") === season).sort((a, b) => at(b, "gp") - at(a, "gp"))[0];
+  const o = { season };
+  ["club", "league", "gp", "g", "a", "p", "pm", "pim", "w", "l", "t", "svp", "gaa", "so"].forEach(k => (o[k] = at(r, k)));
+  return o;
+}
+/* Recent seasons, every club, regular season: a short version of the Performance tab's career table. */
+function pureCareerBox(p, isG) {
+  const C = D.careerCols || [], ix = k => C.indexOf(k), at = (r, k) => r[ix(k)];
+  const rows = (p.car || []).filter(r => at(r, "type") === "R" && (at(r, "gp") || 0) > 0)
+    .sort((a, b) => String(at(b, "season")).localeCompare(String(at(a, "season"))) || at(b, "gp") - at(a, "gp"));
+  if (!rows.length) return "";
+  const n = v => (v == null ? dash : v);
+  const head = isG ? `<th class="num">GP</th><th class="num">W–L–OT</th><th class="num">SV%</th><th class="num">GAA</th>`
+                   : `<th class="num">GP</th><th class="num">G</th><th class="num">A</th><th class="num">P</th><th class="num">+/-</th>`;
+  const cells = r => isG
+    ? `<td class="num">${at(r, "gp")}</td><td class="num">${at(r, "w") != null ? `${at(r, "w")}–${at(r, "l") ?? 0}–${at(r, "t") ?? 0}` : dash}</td><td class="num">${pureSv(at(r, "svp"))}</td><td class="num">${fmt(at(r, "gaa"), 2)}</td>`
+    : `<td class="num">${at(r, "gp")}</td><td class="num">${n(at(r, "g"))}</td><td class="num">${n(at(r, "a"))}</td><td class="num"><b>${n(at(r, "p"))}</b></td><td class="num">${at(r, "pm") == null ? dash : signed(at(r, "pm"), 0)}</td>`;
+  const shown = rows.slice(0, 6);
+  return `<div class="panel"><h2>Recent seasons</h2><p class="sub">Regular season, every league, from his History tab${rows.length > shown.length ? ` (latest ${shown.length} of ${rows.length} lines)` : ""}.</p>
+    <div class="tablewrap"><table class="rank"><thead><tr><th>Season</th><th>Team</th><th>League</th>${head}</tr></thead><tbody>
+    ${shown.map(r => `<tr><td class="nowrap">${seasonLabel(at(r, "season"))}</td><td>${hasClub(at(r, "club")) ? tname(at(r, "club")) : esc(at(r, "club") || "")}</td><td>${esc(at(r, "league") || "")}</td>${cells(r)}</tr>`).join("")}
+    </tbody></table></div><p class="small"><a href="${route(p.k)}/performance">Full career stats →</a></p></div>`;
+}
+/* His best attributes in the latest snapshot. */
+function pureTopAttrs(p) {
+  const last = p.h?.at(-1);
+  if (!last) return "";
+  const vals = (D.attrs || []).map((a, i) => [a.replace(/^[A-Za-z]+: /, ""), last[i + 2]]).filter(x => x[1] != null)
+    .sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if (!vals.length) return "";
+  return `<div class="ovblock"><h2>Best attributes</h2><p class="small muted">Latest snapshot, ${fmtDate(D.dates[last[0]])}. Scale 1–20.</p>
+    <ul class="plain small">${vals.map(([a, v]) => `<li><b>${v}</b> ${esc(a)}</li>`).join("")}</ul>
+    <p class="small"><a href="${route(p.k)}/dev">All attributes →</a></p></div>`;
+}
+
 function pureKeyNumbers(p, X) {
   const b = X.t ? { gp: X.t.gp, g: X.t.g, a: X.t.a, p: X.t.p, pm: X.t.pm, toi: X.t.toi } : pureBasic(p);
   const line = plLine(p);
   const kn = (lab, val, note) => `<div class="kn"><div class="lab">${lab}</div><div class="val">${val}</div><div class="note">${note || ""}</div></div>`;
   const where = X.t ? `NHL ${p._po ? "playoffs" : "regular season"}` : line ? esc(p.lg || "") : "";
+  const L = !X.t && !(X.isG ? line : b) ? pureLastLine(p) : null;
+  if (L) {
+    const at = `${esc(L.league || "")} · ${seasonLabel(L.season)}`;
+    if (X.isG) return `<div class="keynums">
+      ${kn("Games", L.gp, at)}${kn("Record", L.w != null ? `${L.w}–${L.l ?? 0}–${L.t ?? 0}` : "–", "W–L–OT")}
+      ${kn("Save %", pureSv(L.svp), L.so ? `${L.so} shutouts` : "")}${kn("GAA", fmt(L.gaa, 2), "Goals against per 60")}</div>`;
+    return `<div class="keynums">
+      ${kn("Games", L.gp, at)}${kn("Points", L.p ?? "–", L.g != null ? `${L.g} G · ${L.a ?? 0} A` : "")}
+      ${kn("+/-", L.pm == null ? "–" : signed(L.pm, 0), "")}${kn("PIM", L.pim ?? "–", "Penalty minutes")}</div>`;
+  }
   if (X.isG) return `<div class="keynums">
     ${kn("Games", line?.gp ?? b?.gp ?? "–", where)}${kn("Record", line?.w != null ? `${line.w}–${line.l ?? 0}${line.t ? "–" + line.t : ""}` : "–", "W–L–OT")}
     ${kn("Save %", pureSv(line?.svp ?? p.card?.raw?.svp), line?.so ? `${line.so} shutouts` : "")}${kn("GAA", fmt(line?.gaa ?? p.card?.raw?.gaa, 2), "Goals against per 60")}</div>`;
@@ -231,8 +282,8 @@ function pureComposePlayer(S, p, X) {
     <ul class="plain small">${changes.slice(0, 8).map(([a, d]) => `<li><span class="delta ${d > 0 ? "pos" : "neg"}">${signed(d, 0)}</span> ${esc(a)}</li>`).join("")}</ul></div>` : "";
   const overview = `${keyNumbers(p, X)}
     <div class="ovtop">
-      <div class="ovchart">${pureRates(p, X)}</div>
-      <div class="ovside"><div class="ovblock"><h2>Contract</h2>${contractSummary(p)}</div>${chBox}</div>
+      <div class="ovchart">${X.card?.pct ? pureRates(p, X) : ""}${pureCareerBox(p, X.isG)}</div>
+      <div class="ovside"><div class="ovblock"><h2>Contract</h2>${contractSummary(p)}</div>${pureTopAttrs(p)}${chBox}</div>
     </div>`;
   const perf = `${jumps([["stats", "Career stats"], ["shots", "Shots"], ["games", "Game log"]])}
     ${sec("stats", S.career + totals)}${sec("shots", S.shots)}
@@ -290,15 +341,16 @@ function pureDraft(tab = "board", year, pick) {
     const stage = stages.includes(PD.stage) ? PD.stage : stages.sort((a, b) => STAGE_ORDER.indexOf(b) - STAGE_ORDER.indexOf(a))[0];
     const list = rows.filter(x => x.r.stage === stage).sort((a, b) => a.r.rank - b.r.rank);
     const other = p => (p.drs || []).filter(d => !d[0].includes("(NHL)")).map(d => `${esc(d[0])} #${d[1]}`).join(" · ");
+    const hasOther = list.some(x => other(x.p));
     body = `<div class="cardbar"><div><h2 class="flat">NHL draft ranking${stage ? ` · ${esc(stage)}` : ""}</h2>
         <p class="sub">The game's own NHL list in the latest snapshot (${list.length} players). Move = places gained since the previous list.</p></div></div>
-      <section class="card-box flush"><div class="tablewrap"><table class="rank sortable picks"><thead><tr><th class="num">NHL rank</th><th class="num">Move</th><th class="pcol">Player</th><th>Pos</th><th class="num">Age</th><th>Club</th><th>League</th><th class="num">GP</th><th class="num">P</th><th>Other lists</th></tr></thead><tbody>
+      <section class="card-box flush"><div class="tablewrap"><table class="rank sortable picks"><thead><tr><th class="num">NHL rank</th><th class="num">Move</th><th class="pcol">Player</th><th>Pos</th><th class="num">Age</th><th>Club</th><th>League</th><th class="num">GP</th><th class="num">P</th>${hasOther ? "<th>Other lists</th>" : ""}</tr></thead><tbody>
       ${list.map(x => { const b = pureBasic(x.p); return `<tr class="link" data-k="${esc(x.p.k)}"><td class="num"><b>${x.r.rank}</b></td>
         <td class="num ${x.r.move > 0 ? "up" : x.r.move < 0 ? "down" : ""}"${x.r.prevTxt ? ` title="${esc(x.r.prevTxt)}"` : ""}>${x.r.move == null ? dash : signed(x.r.move, 0)}</td>
         <th scope="row" class="pcol"><a class="pcell" href="${route(x.p.k)}"><span><b>${esc(x.p.n)}</b></span></a></th><td>${esc(x.p.pos)}</td><td class="num">${x.p.age}</td>
-        <td>${tname(clubOf(x.p))}</td><td>${esc(x.p.lg || "")}</td><td class="num">${b?.gp ?? dash}</td><td class="num">${x.p.grp === "G" ? dash : b?.p ?? dash}</td><td class="small">${other(x.p) || dash}</td></tr>`; }).join("")
-        || `<tr><td colspan="10" class="muted">No NHL draft ranking in the latest snapshot.</td></tr>`}</tbody></table></div>
-      <p class="sub pad">GP and P: his season line in his current league. Other lists: the game's other draft rankings he is on.</p></section>`;
+        <td>${tname(clubOf(x.p))}</td><td>${esc(x.p.lg || "")}</td><td class="num">${b?.gp ?? dash}</td><td class="num">${x.p.grp === "G" ? dash : b?.p ?? dash}</td>${hasOther ? `<td class="small">${other(x.p) || dash}</td>` : ""}</tr>`; }).join("")
+        || `<tr><td colspan="${hasOther ? 10 : 9}" class="muted">No NHL draft ranking in the latest snapshot.</td></tr>`}</tbody></table></div>
+      <p class="sub pad">GP and P: his season line in his current league.${hasOther ? " Other lists: the game's other draft rankings he is on." : ""}</p></section>`;
   }
   view.innerHTML = `<section class="band"><div class="wrap"><h1>Draft</h1>${tabBar("Draft sections", tabs, tab, "data-dtab")}</div></section><div class="wrap page">${body}</div>`;
   view.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => (location.hash = "#/draft" + (b.dataset.dtab === "board" ? "" : "/" + b.dataset.dtab)));
@@ -394,7 +446,7 @@ function pureAbout() {
     </ul><p class="small muted">Snapshot ${fmtDate(D.dates.at(-1))}, ${D.dates.length} snapshots since ${fmtDate(D.dates[0])}.</p></div>
     ${audit.length ? `<div class="panel"><h2>Data checks</h2><p class="sub">Duplicates removed and other checks, from the last build.</p>
       <div class="tablewrap"><table class="rank"><thead><tr><th>Check</th><th>Detail</th><th class="num">Removed</th></tr></thead><tbody>
-      ${audit.map(a => `<tr><td>${esc(a.check)}</td><td class="small">${esc(a.detail)}</td><td class="num">${a.removed ?? ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
+      ${audit.map(a => `<tr><td>${esc(a.check)}</td><td class="small wraptext">${esc(a.detail)}</td><td class="num">${a.removed ?? ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
 }
 
 const PURE_COLS = /^(est\.? ?(ca|pa)|ca|pa|proj\.? peak|peak|peak age|growth left|war|war\/82|nhl war|war at peak|exp\.? war|exp\.? war this season|worth|surplus|surplus over the deal|value|value per season|war per \$1m|slot avg|above slot|beat slot|per pick|impact|nhl impact|off|def|fin|play|offence %|defence %|ixg|ixg\/60|xg|xga|xgf|g ?[−-] ?xg|xg ?[−-] ?ga|gsax|gsax\/100|gsax\/60|top war|finishing|def\. war|gar|ours|our rank|tier|scout tier|role|game score|gs|ca in \d+ yrs?|fut|asks|re-sign %)$/i;     // @pure-guard
