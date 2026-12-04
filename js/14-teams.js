@@ -71,7 +71,7 @@ function playoffPicture(clubs, tbl, players) {
   };
   return Object.entries(NHL_CONFERENCES).map(([conf, divs]) => table(conf, divs)).join("")
     + (off ? `<p class="small muted">The game's own standings, read ${esc(off.date)}: record, points (this save scores 3 / 2 / 1 / 0), divisions and conference order are EHM's. The wild-card positions follow its conference ranking; GF, GA, PP% and PK% are the game's too. Payroll and best player are from the latest snapshot.</p>` : "")
-    + (off ? "" : `<p class="small muted">${SEASON === SEASONS.at(-1) ? "If the season ended today, by" : "By"} NHL rules: top 3 of each division plus 2 wild cards, ordered by points, then goal difference. An estimate: divisions are the real-life NHL ones, points come from this save's box scores (GP shown as "captured / at least played" where some box scores were never captured, and the record is then partial), and EHM's own qualifiers can differ. Payroll and best player are from the latest snapshot in every season.</p>`);
+    + (off ? "" : `<p class="small muted">${SEASON === SEASONS.at(-1) ? "If the season ended today, by" : "By"} NHL rules: top 3 of each division plus 2 wild cards, ordered by points, then goal difference. Worked out from this save's box scores with the real-life NHL divisions, so EHM's own table can differ. Where GP reads like "74 / 84", only the first number of games have a box score, so that team's record is partial. Payroll and best player are from the latest snapshot in every season.</p>`);
 }
 function renderTeams(club, tab = "roster", arg, arg2) {
   markNav("teams");
@@ -81,11 +81,12 @@ function renderTeams(club, tab = "roster", arg, arg2) {
     const others = {};
     players.forEach(p => { const c = clubOf(p), lg = c && clubLeagueOf(c); if (c && !NHL_TEAMS[c] && !hasLeague(lg)) (others[lg || p.lg || "No league"] ||= new Set()).add(c); });
     view.innerHTML = `<section class="band"><div class="wrap">${leagueNames().length ? leagueStrip("NHL") : ""}<h1>Teams</h1>
-      <p class="lede">Every NHL club by playoff position${SEASON ? ` (${seasonLabel(SEASON)})` : ""}, with its stats, listed payroll and best player.${leagueNames().length ? ` The tabs above open the other leagues (${leagueNames().join(", ")});` : ""} other clubs are below.</p></div></section>
+      <p class="lede">Every NHL club by playoff position${SEASON ? ` (${seasonLabel(SEASON)})` : ""}, with its stats, listed payroll and best player.${leagueNames().length ? " Use the tabs above for the other leagues." : ""}</p></div></section>
       <div class="wrap page">
         <div class="cardbar"><h2 class="flat">${SEASON ? `${seasonLabel(SEASON)} standings` : "Standings"}</h2>${seasonSelect("teams-season", SEASONS.filter(teamTable), SEASON)}</div>
         ${playoffPicture(clubs, tbl, players)}
-        ${Object.entries(others).sort((a, b) => b[1].size - a[1].size).map(([lg, cs]) => `<details class="card-box"><summary><b>${esc(lg)}</b> <span class="muted">${cs.size} clubs</span></summary>
+        ${Object.keys(others).length ? `<h2 class="other-clubs">Other clubs</h2><p class="sub">Clubs outside the leagues above that have at least one player in the data, grouped by the league the game lists.</p>` : ""}
+        ${Object.entries(others).sort((a, b) => (a[0] === "No league") - (b[0] === "No league") || b[1].size - a[1].size).map(([lg, cs]) => `<details class="card-box"><summary><b>${lg === "No league" ? "League not listed" : esc(lg)}</b> <span class="muted">${cs.size} club${cs.size === 1 ? "" : "s"}</span></summary>
           <div class="club-list">${[...cs].sort((a, b) => a.localeCompare(b)).map(c => tname(c)).join("")}</div></details>`).join("")}
       </div>`;
     view.querySelectorAll("tr.tlink[data-club]").forEach(tr => tr.onclick = e => { if (!e.target.closest("a")) location.hash = teamRoute(tr.dataset.club); });
@@ -142,11 +143,13 @@ const ROSTER_COLS = [
 
 const RF = { sort: "ca", dir: -1, f: { F: {}, D: {}, G: {} }, open: false, more: false };
 const ROSTER_MORE = ["no", "lg", "role"];
-const rosterCols = () => RF.more ? ROSTER_COLS : ROSTER_COLS.filter(c => !ROSTER_MORE.includes(c[0]));
+const ROSTER_ONLY = { svp: "G", pts: "FD" };
+const rosterCols = g => ROSTER_COLS.filter(c => (RF.more || !ROSTER_MORE.includes(c[0])) && (!g || !ROSTER_ONLY[c[0]] || ROSTER_ONLY[c[0]].includes(g)));
 const rosterFilterCount = () => Object.values(RF.f).reduce((n, g) => n + Object.values(g).filter(Boolean).length, 0);
 const playsGrp = p => p.pgrp || p.grp;
 function rosterRows(ps, g) {
-  const [, , get, num] = ROSTER_COLS.find(c => c[0] === RF.sort);
+  const key = rosterCols(g).some(c => c[0] === RF.sort) ? RF.sort : ROSTER_COLS.some(c => c[0] === "gp") ? "gp" : "age";
+  const [, , get, num] = ROSTER_COLS.find(c => c[0] === key);
   return ps.filter(p => playsGrp(p) === g && ROSTER_COLS.every(([k, , v, n]) => matchFilter(v(p), RF.f[g][k] || "", n)))
     .sort((a, b) => {
       const x = get(a), y = get(b);
@@ -155,8 +158,8 @@ function rosterRows(ps, g) {
       return (num ? x - y : String(x).localeCompare(String(y))) * RF.dir;
     });
 }
-const rosterBody = rows => rows.map(p => `<tr class="link" data-k="${esc(p.k)}">${rosterCols().map(c => c[4](p)).join("")}</tr>`).join("")
-  || `<tr><td colspan="${rosterCols().length}" class="muted small">No players match the filters.</td></tr>`;
+const rosterBody = (rows, g) => rows.map(p => `<tr class="link" data-k="${esc(p.k)}">${rosterCols(g).map(c => c[4](p)).join("")}</tr>`).join("")
+  || `<tr><td colspan="${rosterCols(g).length}" class="muted small">No players match the filters.</td></tr>`;
 
 const CAP_SEASONS = 5;
 
@@ -260,10 +263,10 @@ function rosterTab(club, ps, pay) {
     if (!ps.some(p => playsGrp(p) === g)) return "";
     const rows = rosterRows(ps, g);
     return `<section class="card-box flush" aria-label="${title}"><h2 class="box-h">${title} <span class="muted" id="rc-${g}">${rows.length}</span></h2>
-      <div class="tablewrap"><table class="rank roster${RF.more ? " wide-cols" : ""}"><colgroup>${rosterCols().map(c => `<col style="width:${c[5]}px">`).join("")}</colgroup><thead><tr>${rosterCols().map(([k, t, , n]) =>
+      <div class="tablewrap"><table class="rank roster${RF.more ? " wide-cols" : ""}"><colgroup>${rosterCols(g).map(c => `<col style="width:${c[5]}px">`).join("")}</colgroup><thead><tr>${rosterCols(g).map(([k, t, , n]) =>
         `<th class="sort ${n ? "num" : ""} ${k === "n" ? "pcol" : ""} ${RF.sort === k ? "on" : ""}" data-k="${k}" aria-sort="${RF.sort === k ? (RF.dir < 0 ? "descending" : "ascending") : "none"}"><button type="button">${t}${RF.sort === k ? (RF.dir < 0 ? " ↓" : " ↑") : ""}</button></th>`).join("")}</tr>
-        ${RF.open ? `<tr class="frow">${rosterCols().map(([k, t, , n]) => `<th><input data-k="${k}" data-g="${g}" value="${esc(RF.f[g][k] || "")}" placeholder="${k === "sal" ? ">2 ($M)" : n ? ">0, 5-10" : "filter"}" aria-label="Filter ${esc(t)}"></th>`).join("")}</tr>` : ""}</thead>
-      <tbody data-g="${g}">${rosterBody(rows)}</tbody></table></div></section>`;
+        ${RF.open ? `<tr class="frow">${rosterCols(g).map(([k, t, , n]) => `<th><input data-k="${k}" data-g="${g}" value="${esc(RF.f[g][k] || "")}" placeholder="${k === "sal" ? ">2 ($M)" : n ? ">0, 5-10" : "filter"}" aria-label="Filter ${esc(t)}"></th>`).join("")}</tr>` : ""}</thead>
+      <tbody data-g="${g}">${rosterBody(rows, g)}</tbody></table></div></section>`;
   };
   const nf = rosterFilterCount();
   return `<div class="keynums">
@@ -287,7 +290,7 @@ function bindRoster(club, ps) {
     const g = inp.dataset.g;
     RF.f[g][inp.dataset.k] = inp.value;
     const rows = rosterRows(ps, g);
-    view.querySelector(`tbody[data-g="${g}"]`).innerHTML = rosterBody(rows);
+    view.querySelector(`tbody[data-g="${g}"]`).innerHTML = rosterBody(rows, g);
     view.querySelector("#rc-" + g).textContent = rows.length;
     const nf = rosterFilterCount();
     view.querySelector("#r-filter").textContent = `Filter${nf ? ` (${nf})` : ""}`;

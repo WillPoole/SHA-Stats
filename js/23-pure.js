@@ -290,15 +290,16 @@ function pureDraft(tab = "board", year, pick) {
     const stage = stages.includes(PD.stage) ? PD.stage : stages.sort((a, b) => STAGE_ORDER.indexOf(b) - STAGE_ORDER.indexOf(a))[0];
     const list = rows.filter(x => x.r.stage === stage).sort((a, b) => a.r.rank - b.r.rank);
     const other = p => (p.drs || []).filter(d => !d[0].includes("(NHL)")).map(d => `${esc(d[0])} #${d[1]}`).join(" · ");
+    const hasOther = list.some(x => other(x.p));
     body = `<div class="cardbar"><div><h2 class="flat">NHL draft ranking${stage ? ` · ${esc(stage)}` : ""}</h2>
         <p class="sub">The game's own NHL list in the latest snapshot (${list.length} players). Move = places gained since the previous list.</p></div></div>
-      <section class="card-box flush"><div class="tablewrap"><table class="rank sortable picks"><thead><tr><th class="num">NHL rank</th><th class="num">Move</th><th class="pcol">Player</th><th>Pos</th><th class="num">Age</th><th>Club</th><th>League</th><th class="num">GP</th><th class="num">P</th><th>Other lists</th></tr></thead><tbody>
+      <section class="card-box flush"><div class="tablewrap"><table class="rank sortable picks"><thead><tr><th class="num">NHL rank</th><th class="num">Move</th><th class="pcol">Player</th><th>Pos</th><th class="num">Age</th><th>Club</th><th>League</th><th class="num">GP</th><th class="num">P</th>${hasOther ? "<th>Other lists</th>" : ""}</tr></thead><tbody>
       ${list.map(x => { const b = pureBasic(x.p); return `<tr class="link" data-k="${esc(x.p.k)}"><td class="num"><b>${x.r.rank}</b></td>
         <td class="num ${x.r.move > 0 ? "up" : x.r.move < 0 ? "down" : ""}"${x.r.prevTxt ? ` title="${esc(x.r.prevTxt)}"` : ""}>${x.r.move == null ? dash : signed(x.r.move, 0)}</td>
         <th scope="row" class="pcol"><a class="pcell" href="${route(x.p.k)}"><span><b>${esc(x.p.n)}</b></span></a></th><td>${esc(x.p.pos)}</td><td class="num">${x.p.age}</td>
-        <td>${tname(clubOf(x.p))}</td><td>${esc(x.p.lg || "")}</td><td class="num">${b?.gp ?? dash}</td><td class="num">${x.p.grp === "G" ? dash : b?.p ?? dash}</td><td class="small">${other(x.p) || dash}</td></tr>`; }).join("")
-        || `<tr><td colspan="10" class="muted">No NHL draft ranking in the latest snapshot.</td></tr>`}</tbody></table></div>
-      <p class="sub pad">GP and P: his season line in his current league. Other lists: the game's other draft rankings he is on.</p></section>`;
+        <td>${tname(clubOf(x.p))}</td><td>${esc(x.p.lg || "")}</td><td class="num">${b?.gp ?? dash}</td><td class="num">${x.p.grp === "G" ? dash : b?.p ?? dash}</td>${hasOther ? `<td class="small">${other(x.p) || dash}</td>` : ""}</tr>`; }).join("")
+        || `<tr><td colspan="${hasOther ? 10 : 9}" class="muted">No NHL draft ranking in the latest snapshot.</td></tr>`}</tbody></table></div>
+      <p class="sub pad">GP and P: his season line in his current league.${hasOther ? " Other lists: the game's other draft rankings he is on." : ""}</p></section>`;
   }
   view.innerHTML = `<section class="band"><div class="wrap"><h1>Draft</h1>${tabBar("Draft sections", tabs, tab, "data-dtab")}</div></section><div class="wrap page">${body}</div>`;
   view.querySelectorAll("[data-dtab]").forEach(b => b.onclick = () => (location.hash = "#/draft" + (b.dataset.dtab === "board" ? "" : "/" + b.dataset.dtab)));
@@ -394,7 +395,7 @@ function pureAbout() {
     </ul><p class="small muted">Snapshot ${fmtDate(D.dates.at(-1))}, ${D.dates.length} snapshots since ${fmtDate(D.dates[0])}.</p></div>
     ${audit.length ? `<div class="panel"><h2>Data checks</h2><p class="sub">Duplicates removed and other checks, from the last build.</p>
       <div class="tablewrap"><table class="rank"><thead><tr><th>Check</th><th>Detail</th><th class="num">Removed</th></tr></thead><tbody>
-      ${audit.map(a => `<tr><td>${esc(a.check)}</td><td class="small">${esc(a.detail)}</td><td class="num">${a.removed ?? ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
+      ${audit.map(a => `<tr><td>${esc(a.check)}</td><td class="small wraptext">${esc(a.detail)}</td><td class="num">${a.removed ?? ""}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
 }
 
 const PURE_COLS = /^(est\.? ?(ca|pa)|ca|pa|proj\.? peak|peak|peak age|growth left|war|war\/82|nhl war|war at peak|exp\.? war|exp\.? war this season|worth|surplus|surplus over the deal|value|value per season|war per \$1m|slot avg|above slot|beat slot|per pick|impact|nhl impact|off|def|fin|play|offence %|defence %|ixg|ixg\/60|xg|xga|xgf|g ?[−-] ?xg|xg ?[−-] ?ga|gsax|gsax\/100|gsax\/60|top war|finishing|def\. war|gar|ours|our rank|tier|scout tier|role|game score|gs|ca in \d+ yrs?|fut|asks|re-sign %)$/i;     // @pure-guard
