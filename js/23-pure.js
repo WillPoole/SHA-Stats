@@ -201,11 +201,62 @@ function pureHome() {
   </div>`;
 }
 
+/* Latest regular-season line from the player's History tab (any league), for players with no line in the selected season/league. */
+function pureLastLine(p) {
+  const C = D.careerCols || [], ix = k => C.indexOf(k), at = (r, k) => r[ix(k)];
+  const rows = (p.car || []).filter(r => at(r, "type") === "R" && (at(r, "gp") || 0) > 0);
+  if (!rows.length) return null;
+  const season = rows.map(r => at(r, "season")).sort().at(-1);
+  const r = rows.filter(r => at(r, "season") === season).sort((a, b) => at(b, "gp") - at(a, "gp"))[0];
+  const o = { season };
+  ["club", "league", "gp", "g", "a", "p", "pm", "pim", "w", "l", "t", "svp", "gaa", "so"].forEach(k => (o[k] = at(r, k)));
+  return o;
+}
+/* Recent seasons, every club, regular season: a short version of the Performance tab's career table. */
+function pureCareerBox(p, isG) {
+  const C = D.careerCols || [], ix = k => C.indexOf(k), at = (r, k) => r[ix(k)];
+  const rows = (p.car || []).filter(r => at(r, "type") === "R" && (at(r, "gp") || 0) > 0)
+    .sort((a, b) => String(at(b, "season")).localeCompare(String(at(a, "season"))) || at(b, "gp") - at(a, "gp"));
+  if (!rows.length) return "";
+  const n = v => (v == null ? dash : v);
+  const head = isG ? `<th class="num">GP</th><th class="num">W–L–OT</th><th class="num">SV%</th><th class="num">GAA</th>`
+                   : `<th class="num">GP</th><th class="num">G</th><th class="num">A</th><th class="num">P</th><th class="num">+/-</th>`;
+  const cells = r => isG
+    ? `<td class="num">${at(r, "gp")}</td><td class="num">${at(r, "w") != null ? `${at(r, "w")}–${at(r, "l") ?? 0}–${at(r, "t") ?? 0}` : dash}</td><td class="num">${pureSv(at(r, "svp"))}</td><td class="num">${fmt(at(r, "gaa"), 2)}</td>`
+    : `<td class="num">${at(r, "gp")}</td><td class="num">${n(at(r, "g"))}</td><td class="num">${n(at(r, "a"))}</td><td class="num"><b>${n(at(r, "p"))}</b></td><td class="num">${at(r, "pm") == null ? dash : signed(at(r, "pm"), 0)}</td>`;
+  const shown = rows.slice(0, 6);
+  return `<div class="panel"><h2>Recent seasons</h2><p class="sub">Regular season, every league, from his History tab${rows.length > shown.length ? ` (latest ${shown.length} of ${rows.length} lines)` : ""}.</p>
+    <div class="tablewrap"><table class="rank"><thead><tr><th>Season</th><th>Team</th><th>League</th>${head}</tr></thead><tbody>
+    ${shown.map(r => `<tr><td class="nowrap">${seasonLabel(at(r, "season"))}</td><td>${hasClub(at(r, "club")) ? tname(at(r, "club")) : esc(at(r, "club") || "")}</td><td>${esc(at(r, "league") || "")}</td>${cells(r)}</tr>`).join("")}
+    </tbody></table></div><p class="small"><a href="${route(p.k)}/performance">Full career stats →</a></p></div>`;
+}
+/* His best attributes in the latest snapshot. */
+function pureTopAttrs(p) {
+  const last = p.h?.at(-1);
+  if (!last) return "";
+  const vals = (D.attrs || []).map((a, i) => [a.replace(/^[A-Za-z]+: /, ""), last[i + 2]]).filter(x => x[1] != null)
+    .sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if (!vals.length) return "";
+  return `<div class="ovblock"><h2>Best attributes</h2><p class="small muted">Latest snapshot, ${fmtDate(D.dates[last[0]])}. Scale 1–20.</p>
+    <ul class="plain small">${vals.map(([a, v]) => `<li><b>${v}</b> ${esc(a)}</li>`).join("")}</ul>
+    <p class="small"><a href="${route(p.k)}/dev">All attributes →</a></p></div>`;
+}
+
 function pureKeyNumbers(p, X) {
   const b = X.t ? { gp: X.t.gp, g: X.t.g, a: X.t.a, p: X.t.p, pm: X.t.pm, toi: X.t.toi } : pureBasic(p);
   const line = plLine(p);
   const kn = (lab, val, note) => `<div class="kn"><div class="lab">${lab}</div><div class="val">${val}</div><div class="note">${note || ""}</div></div>`;
   const where = X.t ? `NHL ${p._po ? "playoffs" : "regular season"}` : line ? esc(p.lg || "") : "";
+  const L = !X.t && !(X.isG ? line : b) ? pureLastLine(p) : null;
+  if (L) {
+    const at = `${esc(L.league || "")} · ${seasonLabel(L.season)}`;
+    if (X.isG) return `<div class="keynums">
+      ${kn("Games", L.gp, at)}${kn("Record", L.w != null ? `${L.w}–${L.l ?? 0}–${L.t ?? 0}` : "–", "W–L–OT")}
+      ${kn("Save %", pureSv(L.svp), L.so ? `${L.so} shutouts` : "")}${kn("GAA", fmt(L.gaa, 2), "Goals against per 60")}</div>`;
+    return `<div class="keynums">
+      ${kn("Games", L.gp, at)}${kn("Points", L.p ?? "–", L.g != null ? `${L.g} G · ${L.a ?? 0} A` : "")}
+      ${kn("+/-", L.pm == null ? "–" : signed(L.pm, 0), "")}${kn("PIM", L.pim ?? "–", "Penalty minutes")}</div>`;
+  }
   if (X.isG) return `<div class="keynums">
     ${kn("Games", line?.gp ?? b?.gp ?? "–", where)}${kn("Record", line?.w != null ? `${line.w}–${line.l ?? 0}${line.t ? "–" + line.t : ""}` : "–", "W–L–OT")}
     ${kn("Save %", pureSv(line?.svp ?? p.card?.raw?.svp), line?.so ? `${line.so} shutouts` : "")}${kn("GAA", fmt(line?.gaa ?? p.card?.raw?.gaa, 2), "Goals against per 60")}</div>`;
@@ -231,8 +282,8 @@ function pureComposePlayer(S, p, X) {
     <ul class="plain small">${changes.slice(0, 8).map(([a, d]) => `<li><span class="delta ${d > 0 ? "pos" : "neg"}">${signed(d, 0)}</span> ${esc(a)}</li>`).join("")}</ul></div>` : "";
   const overview = `${keyNumbers(p, X)}
     <div class="ovtop">
-      <div class="ovchart">${pureRates(p, X)}</div>
-      <div class="ovside"><div class="ovblock"><h2>Contract</h2>${contractSummary(p)}</div>${chBox}</div>
+      <div class="ovchart">${X.card?.pct ? pureRates(p, X) : ""}${pureCareerBox(p, X.isG)}</div>
+      <div class="ovside"><div class="ovblock"><h2>Contract</h2>${contractSummary(p)}</div>${pureTopAttrs(p)}${chBox}</div>
     </div>`;
   const perf = `${jumps([["stats", "Career stats"], ["shots", "Shots"], ["games", "Game log"]])}
     ${sec("stats", S.career + totals)}${sec("shots", S.shots)}

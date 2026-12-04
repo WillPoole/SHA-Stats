@@ -1224,3 +1224,4 @@ section.band nav.lgtabs[aria-label="Leagues"] { margin-bottom: 16px; border-bott
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); padding-right: 32px; }
 h2.other-clubs { margin: 32px 0 4px; }
 table.rank td.wraptext { white-space: normal; min-width: 280px; }
+.ovchart .panel + .panel { margin-top: 28px; }
